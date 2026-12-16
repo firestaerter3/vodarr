@@ -418,6 +418,12 @@ func TestBuildTitle(t *testing.T) {
 			&index.Item{Name: "Inception 4K - 2010", Year: "2010", ContainerExt: "mkv"},
 			"Inception.4K.2010.WEB-DL.mkv",
 		},
+		{&index.Item{Name: "Entrega al límite (2026) [ES]", CanonicalName: "Runner", Year: "2026", ContainerExt: "avi"}, "Runner.2026.SPANISH.WEB-DL.avi"},
+		{&index.Item{Name: "Runner (2026) [EN]", Year: "2026", ContainerExt: "mp4"}, "Runner.2026.WEB-DL.mp4"},
+		{&index.Item{Name: "Movie [FR]", Year: "2020", ContainerExt: "mkv"}, "Movie.2020.FRENCH.WEB-DL.mkv"},
+		{&index.Item{Name: "Film [de]   ", Year: "2020", ContainerExt: "mkv"}, "Film.2020.GERMAN.WEB-DL.mkv"},
+		{&index.Item{Name: "Film [HD]", Year: "2020", ContainerExt: "mkv"}, "Film.[HD].2020.WEB-DL.mkv"},
+		{&index.Item{Name: "Film [ES] extra", Year: "2020", ContainerExt: "mkv"}, "Film.[ES].extra.2020.WEB-DL.mkv"},
 	}
 	for _, c := range cases {
 		got := buildTitle(c.item)
@@ -529,6 +535,21 @@ func TestLangTitleTokenInEpisodeTitles(t *testing.T) {
 	}
 }
 
+func TestDispatcharrLanguageEpisodeTitle(t *testing.T) {
+	ep := index.EpisodeItem{EpisodeID: 1, Season: 1, EpisodeNum: 1, Ext: "mkv"}
+	series := &index.Item{Type: index.TypeSeries, Name: "Breaking Bad [ES]"}
+	item := episodeToRSS("http://localhost", series, ep)
+	if item.Title != "Breaking.Bad.S01E01.SPANISH.WEB-DL.mkv" {
+		t.Errorf("episode title = %q", item.Title)
+	}
+	for _, attr := range item.Attrs {
+		if attr.Name == "language" && attr.Value == "es" {
+			return
+		}
+	}
+	t.Fatal("expected episode language attribute es")
+}
+
 func TestDetectIPTVLanguage(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -549,6 +570,13 @@ func TestDetectIPTVLanguage(t *testing.T) {
 		// No prefix — no language
 		{"Breaking Bad", ""},
 		{"Plain Movie Title", ""},
+		{"Runner (2026) [ES]", "es"},
+		{"Runner [en]   ", "en"},
+		{"Runner [HD]", ""},
+		{"Runner [4K]", ""},
+		{"Runner [XX]", ""},
+		{"Runner [ES] extra", ""},
+		{"┃DE┃ Runner [ES]", "de"},
 		// Unknown code in prefix — no language
 		{"┃HD┃ Some Show", ""},
 		{"┃4K┃ Some Movie", ""},

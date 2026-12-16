@@ -171,6 +171,26 @@ func TestCleanTitleStripsTrailingYear(t *testing.T) {
 	}
 }
 
+func TestDispatcharrLanguageSuffixCleanup(t *testing.T) {
+	cases := []struct{ input, want string }{
+		{"Entrega al límite (2026) [ES]", "Entrega al límite"},
+		{"Runner (2026) [en]   ", "Runner"},
+		{"Movie [FR]", "Movie"},
+		{"Film [de]", "Film"},
+		{"Movie [HD]", "Movie [HD]"},
+		{"Movie [XX]", "Movie [XX]"},
+		{"Movie [ES] extra", "Movie [ES] extra"},
+	}
+	for _, c := range cases {
+		if got := cleanTitleForSearch(c.input, nil); got != c.want {
+			t.Errorf("cleanTitleForSearch(%q) = %q, want %q", c.input, got, c.want)
+		}
+	}
+	if got := extractNameYear("Runner (2026) [ES]", nil); got != "2026" {
+		t.Errorf("extractNameYear with language suffix = %q, want 2026", got)
+	}
+}
+
 func TestExtractTrailingYearAllPatterns(t *testing.T) {
 	cases := []struct {
 		input string
