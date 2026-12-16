@@ -17,7 +17,7 @@ func TestFileSizeInRSS(t *testing.T) {
 		Name:     "Big Movie",
 		FileSize: wantSize,
 	}
-	items := buildMovieRSSItems("http://localhost", []*index.Item{movie})
+	items := buildMovieRSSItems("http://localhost", []*index.Item{movie}, "")
 	if len(items) == 0 {
 		t.Fatal("expected item")
 	}
@@ -43,7 +43,7 @@ func TestFileSizeFallbackRSS(t *testing.T) {
 	const fallback = int64(1024 * 1024 * 1024)
 
 	movie := &index.Item{Type: index.TypeMovie, XtreamID: 2, Name: "No Size Movie"}
-	items := buildMovieRSSItems("http://localhost", []*index.Item{movie})
+	items := buildMovieRSSItems("http://localhost", []*index.Item{movie}, "")
 	if items[0].Size != fallback {
 		t.Errorf("Size = %d, want fallback %d", items[0].Size, fallback)
 	}
@@ -60,7 +60,7 @@ func TestEpisodeFileSizeInRSS(t *testing.T) {
 			{EpisodeID: 1, Season: 1, EpisodeNum: 1, FileSize: wantSize},
 		},
 	}
-	items := buildEpisodeRSSItems("http://localhost", []*index.Item{series}, 0, 0)
+	items := buildEpisodeRSSItems("http://localhost", []*index.Item{series}, 0, 0, "")
 	if len(items) == 0 {
 		t.Fatal("expected episode item")
 	}
@@ -80,7 +80,7 @@ func TestDurationAttrInRSS(t *testing.T) {
 		Name:     "Duration Movie",
 		Duration: 5565, // 01:32:45
 	}
-	items := buildMovieRSSItems("http://localhost", []*index.Item{movie})
+	items := buildMovieRSSItems("http://localhost", []*index.Item{movie}, "")
 	var found bool
 	for _, attr := range items[0].Attrs {
 		if attr.Name == "duration" && attr.Value == "5565" {
@@ -103,7 +103,7 @@ func TestBuildRSSMovie(t *testing.T) {
 			TMDBId:   "603",
 		},
 	}
-	rssItems := buildMovieRSSItems("http://localhost:7878", items)
+	rssItems := buildMovieRSSItems("http://localhost:7878", items, "")
 	rss := buildRSS("http://localhost:7878", rssItems, 0, len(rssItems))
 
 	if len(rss.Channel.Items) != 1 {
@@ -142,8 +142,8 @@ func TestBuildRSSCategory(t *testing.T) {
 		Episodes: []index.EpisodeItem{{EpisodeID: 1, Season: 1, EpisodeNum: 1}},
 	}
 
-	movieItems := buildMovieRSSItems("http://localhost", []*index.Item{movie})
-	seriesItems := buildEpisodeRSSItems("http://localhost", []*index.Item{series}, 0, 0)
+	movieItems := buildMovieRSSItems("http://localhost", []*index.Item{movie}, "")
+	seriesItems := buildEpisodeRSSItems("http://localhost", []*index.Item{series}, 0, 0, "")
 
 	rssMovie := buildRSS("http://localhost", movieItems, 0, len(movieItems))
 	rssSeries := buildRSS("http://localhost", seriesItems, 0, len(seriesItems))
@@ -176,7 +176,7 @@ func TestBuildRSSEpisodeAttrs(t *testing.T) {
 	}
 
 	// All episodes
-	allItems := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 0, 0)
+	allItems := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 0, 0, "")
 	if len(allItems) != 3 {
 		t.Fatalf("expected 3 episode items, got %d", len(allItems))
 	}
@@ -200,13 +200,13 @@ func TestBuildRSSEpisodeAttrs(t *testing.T) {
 	}
 
 	// Filter by season
-	s2Items := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 2, 0)
+	s2Items := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 2, 0, "")
 	if len(s2Items) != 1 {
 		t.Fatalf("season 2 filter: expected 1 item, got %d", len(s2Items))
 	}
 
 	// Filter by season+ep
-	s1e2Items := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 1, 2)
+	s1e2Items := buildEpisodeRSSItems("http://localhost:7878", []*index.Item{series}, 1, 2, "")
 	if len(s1e2Items) != 1 {
 		t.Fatalf("season 1 ep 2 filter: expected 1 item, got %d", len(s1e2Items))
 	}
@@ -235,7 +235,7 @@ func TestRSSXMLValid(t *testing.T) {
 	items := []*index.Item{
 		{Type: index.TypeMovie, XtreamID: 1, Name: "Test Movie", Year: "2020"},
 	}
-	rssItems := buildMovieRSSItems("http://localhost:7878", items)
+	rssItems := buildMovieRSSItems("http://localhost:7878", items, "")
 	rss := buildRSS("http://localhost:7878", rssItems, 0, len(rssItems))
 
 	data, err := xml.Marshal(rss)
@@ -251,7 +251,7 @@ func TestGUIDIsPermaLinkFalse(t *testing.T) {
 	items := []*index.Item{
 		{Type: index.TypeMovie, XtreamID: 42, Name: "Test Movie", Year: "2020"},
 	}
-	rssItems := buildMovieRSSItems("http://localhost:7878", items)
+	rssItems := buildMovieRSSItems("http://localhost:7878", items, "")
 	if len(rssItems) == 0 {
 		t.Fatal("expected at least one item")
 	}
@@ -280,14 +280,14 @@ func TestPubDateStable(t *testing.T) {
 		Name:        "Stable Date Movie",
 		ReleaseDate: "2021-06-15",
 	}
-	rssItems := buildMovieRSSItems("http://localhost:7878", []*index.Item{item})
+	rssItems := buildMovieRSSItems("http://localhost:7878", []*index.Item{item}, "")
 	if len(rssItems) == 0 {
 		t.Fatal("expected item")
 	}
 	date1 := rssItems[0].PubDate
 
 	// Build again — date must be identical (not time.Now())
-	rssItems2 := buildMovieRSSItems("http://localhost:7878", []*index.Item{item})
+	rssItems2 := buildMovieRSSItems("http://localhost:7878", []*index.Item{item}, "")
 	date2 := rssItems2[0].PubDate
 
 	if date1 != date2 {
@@ -301,7 +301,7 @@ func TestPubDateStable(t *testing.T) {
 
 func TestPubDateFallbackToEpoch(t *testing.T) {
 	item := &index.Item{Type: index.TypeMovie, XtreamID: 1, Name: "No Date Movie"}
-	rssItems := buildMovieRSSItems("http://localhost:7878", []*index.Item{item})
+	rssItems := buildMovieRSSItems("http://localhost:7878", []*index.Item{item}, "")
 	if len(rssItems) == 0 {
 		t.Fatal("expected item")
 	}
@@ -312,7 +312,7 @@ func TestPubDateFallbackToEpoch(t *testing.T) {
 
 	// The fallback must be stable across calls — time.Now() would not be stable
 	// and would cause Sonarr to re-grab every RSS sync.
-	rssItems2 := buildMovieRSSItems("http://localhost:7878", []*index.Item{item})
+	rssItems2 := buildMovieRSSItems("http://localhost:7878", []*index.Item{item}, "")
 	if date1 != rssItems2[0].PubDate {
 		t.Errorf("fallback PubDate is not stable: %q vs %q", date1, rssItems2[0].PubDate)
 	}
@@ -468,10 +468,10 @@ func TestQualityAttrs(t *testing.T) {
 		Name: "Plain Movie", Year: "2020",
 	}
 
-	hevcItems := buildMovieRSSItems("http://localhost", []*index.Item{hevcMovie})
-	fourKItems := buildMovieRSSItems("http://localhost", []*index.Item{fourKMovie})
-	nlItems := buildMovieRSSItems("http://localhost", []*index.Item{nlMovie})
-	plainItems := buildMovieRSSItems("http://localhost", []*index.Item{plainMovie})
+	hevcItems := buildMovieRSSItems("http://localhost", []*index.Item{hevcMovie}, "")
+	fourKItems := buildMovieRSSItems("http://localhost", []*index.Item{fourKMovie}, "")
+	nlItems := buildMovieRSSItems("http://localhost", []*index.Item{nlMovie}, "")
+	plainItems := buildMovieRSSItems("http://localhost", []*index.Item{plainMovie}, "")
 
 	checkAttr(t, hevcItems, "video_codec", "x265")
 	checkAttr(t, fourKItems, "resolution", "2160p")
@@ -488,9 +488,9 @@ func TestLangTitleTokenInEpisodeTitles(t *testing.T) {
 	ep := index.EpisodeItem{EpisodeID: 1, Season: 1, EpisodeNum: 1, Ext: "mkv"}
 
 	cases := []struct {
-		seriesName  string
-		wantToken   string // empty means token must NOT appear
-		wantAbsent  string // additional token that must not appear
+		seriesName string
+		wantToken  string // empty means token must NOT appear
+		wantAbsent string // additional token that must not appear
 	}{
 		// NL prefix → DUTCH in title
 		{"┃NL┃ Verliefd op Ibiza", "DUTCH", ""},
@@ -515,7 +515,7 @@ func TestLangTitleTokenInEpisodeTitles(t *testing.T) {
 			XtreamID: 1,
 			Name:     c.seriesName,
 		}
-		item := episodeToRSS("http://localhost", series, ep)
+		item := episodeToRSS("http://localhost", series, ep, "")
 		if c.wantToken != "" && !strings.Contains(item.Title, c.wantToken) {
 			t.Errorf("episodeToRSS(%q).Title = %q, want token %q", c.seriesName, item.Title, c.wantToken)
 		}
@@ -607,8 +607,8 @@ func TestIPTVLanguageInRSSItems(t *testing.T) {
 		Episodes: []index.EpisodeItem{{EpisodeID: 1, Season: 1, EpisodeNum: 1}},
 	}
 
-	checkLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{nlSeries}, 0, 0), "nl")
-	checkLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{deSeries}, 0, 0), "de")
-	checkLang(t, buildMovieRSSItems("http://localhost", []*index.Item{frMovie}), "fr")
-	noLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{plainSeries}, 0, 0))
+	checkLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{nlSeries}, 0, 0, ""), "nl")
+	checkLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{deSeries}, 0, 0, ""), "de")
+	checkLang(t, buildMovieRSSItems("http://localhost", []*index.Item{frMovie}, ""), "fr")
+	noLang(t, buildEpisodeRSSItems("http://localhost", []*index.Item{plainSeries}, 0, 0, ""))
 }
