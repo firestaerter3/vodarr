@@ -3,6 +3,7 @@ package newznab
 import (
 	"encoding/xml"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -202,10 +203,10 @@ type Attr struct {
 
 // CapsResponse is the response to t=caps.
 type CapsResponse struct {
-	XMLName  xml.Name    `xml:"caps"`
-	Server   CapsServer  `xml:"server"`
-	Limits   CapsLimits  `xml:"limits"`
-	Searching CapsSearcing `xml:"searching"`
+	XMLName    xml.Name       `xml:"caps"`
+	Server     CapsServer     `xml:"server"`
+	Limits     CapsLimits     `xml:"limits"`
+	Searching  CapsSearcing   `xml:"searching"`
 	Categories CapsCategories `xml:"categories"`
 }
 
@@ -227,7 +228,7 @@ type CapsSearcing struct {
 }
 
 type CapsSearch struct {
-	Available      string `xml:"available,attr"`
+	Available       string `xml:"available,attr"`
 	SupportedParams string `xml:"supportedParams,attr"`
 }
 
@@ -236,9 +237,9 @@ type CapsCategories struct {
 }
 
 type CapsCategory struct {
-	ID          string          `xml:"id,attr"`
-	Name        string          `xml:"name,attr"`
-	SubCategory []CapsCategory  `xml:"subcat"`
+	ID          string         `xml:"id,attr"`
+	Name        string         `xml:"name,attr"`
+	SubCategory []CapsCategory `xml:"subcat"`
 }
 
 func buildCaps(serverURL string) *CapsResponse {
@@ -289,17 +290,31 @@ func buildRSS(serverURL string, rssItems []Item, offset, total int) *RSS {
 }
 
 // buildMovieRSSItems converts movie index items to RSS items.
-func buildMovieRSSItems(serverURL string, items []*index.Item) []Item {
+func buildMovieRSSItems(serverURL string, items []*index.Item, apiKey string) []Item {
 	out := make([]Item, 0, len(items))
 	for _, item := range items {
-		out = append(out, itemToRSS(serverURL, item))
+		out = append(out, itemToRSS(serverURL, item, apiKey))
 	}
 	return out
 }
 
+func downloadURLWithAPIKey(downloadURL, apiKey string) string {
+	if apiKey == "" {
+		return downloadURL
+	}
+	u, err := url.Parse(downloadURL)
+	if err != nil {
+		return downloadURL
+	}
+	query := u.Query()
+	query.Set("apikey", apiKey)
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
 // buildEpisodeRSSItems expands series index items into per-episode RSS items.
 // seasonFilter / epFilter == 0 means no filter.
-func buildEpisodeRSSItems(serverURL string, items []*index.Item, seasonFilter, epFilter int) []Item {
+func buildEpisodeRSSItems(serverURL string, items []*index.Item, seasonFilter, epFilter int, apiKey string) []Item {
 	var out []Item
 	for _, item := range items {
 		if len(item.Episodes) == 0 {
@@ -308,7 +323,7 @@ func buildEpisodeRSSItems(serverURL string, items []*index.Item, seasonFilter, e
 			// Prowlarr's sync-test query returns non-zero results. Actual grab
 			// requests for these items will fail gracefully in handleGet.
 			if seasonFilter == 0 && epFilter == 0 {
-				out = append(out, itemToRSS(serverURL, item))
+				out = append(out, itemToRSS(serverURL, item, apiKey))
 			}
 			continue
 		}
@@ -319,22 +334,22 @@ func buildEpisodeRSSItems(serverURL string, items []*index.Item, seasonFilter, e
 			if epFilter > 0 && ep.EpisodeNum != epFilter {
 				continue
 			}
-			out = append(out, episodeToRSS(serverURL, item, ep))
+			out = append(out, episodeToRSS(serverURL, item, ep, apiKey))
 		}
 	}
 	return out
 }
 
 // episodeToRSS converts a single episode to an RSS item.
-func episodeToRSS(serverURL string, series *index.Item, ep index.EpisodeItem) Item {
+func episodeToRSS(serverURL string, series *index.Item, ep index.EpisodeItem, apiKey string) Item {
 	size := int64(1024 * 1024 * 1024) // 1 GB fallback
 	if ep.FileSize > 0 {
 		size = ep.FileSize
 	}
 	epTag := fmt.Sprintf("S%02dE%02d", ep.Season, ep.EpisodeNum)
 	guid := fmt.Sprintf("vodarr-ep-%d-%d-%d", series.XtreamID, ep.Season, ep.EpisodeNum)
-	downloadURL := fmt.Sprintf("%s/api?t=get&id=%d&type=series&episode_id=%d",
-		serverURL, series.XtreamID, ep.EpisodeID)
+	downloadURL := downloadURLWithAPIKey(fmt.Sprintf("%s/api?t=get&id=%d&type=series&episode_id=%d",
+		serverURL, series.XtreamID, ep.EpisodeID), apiKey)
 
 	// Use canonical TMDB/TVDB title when available so Sonarr/Radarr can match
 	// by title (e.g. "Loving Ibiza: Series" instead of "Verliefd op Ibiza").
@@ -414,7 +429,7 @@ func episodeToRSS(serverURL string, series *index.Item, ep index.EpisodeItem) It
 	return rssItem
 }
 
-func itemToRSS(serverURL string, item *index.Item) Item {
+func itemToRSS(serverURL string, item *index.Item, apiKey string) Item {
 	size := int64(1024 * 1024 * 1024) // 1 GB fallback
 	if item.FileSize > 0 {
 		size = item.FileSize
@@ -427,7 +442,7 @@ func itemToRSS(serverURL string, item *index.Item) Item {
 	}
 
 	guid := fmt.Sprintf("vodarr-%s-%d", item.Type, item.XtreamID)
-	downloadURL := fmt.Sprintf("%s/api?t=get&id=%d&type=%s", serverURL, item.XtreamID, item.Type)
+	downloadURL := downloadURLWithAPIKey(fmt.Sprintf("%s/api?t=get&id=%d&type=%s", serverURL, item.XtreamID, item.Type), apiKey)
 
 	title := buildTitle(item)
 

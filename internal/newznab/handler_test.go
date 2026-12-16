@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -18,9 +19,9 @@ import (
 // exercise size probing.
 type noopURLBuilder struct{}
 
-func (noopURLBuilder) StreamURL(int, string) string                              { return "" }
-func (noopURLBuilder) SeriesStreamURL(int, string) string                        { return "" }
-func (noopURLBuilder) EstimateMovieFileSize(context.Context, int) int64          { return 0 }
+func (noopURLBuilder) StreamURL(int, string) string                     { return "" }
+func (noopURLBuilder) SeriesStreamURL(int, string) string               { return "" }
+func (noopURLBuilder) EstimateMovieFileSize(context.Context, int) int64 { return 0 }
 
 func makeTestHandler() *Handler {
 	idx := index.New()
@@ -201,9 +202,9 @@ func TestHandleGet(t *testing.T) {
 
 func TestCategoryRangeMatch(t *testing.T) {
 	cases := []struct {
-		cat      string
-		low, hi  int
-		want     bool
+		cat     string
+		low, hi int
+		want    bool
 	}{
 		// Movies range 2000-2999
 		{"2000", 2000, 2999, true},
@@ -333,5 +334,89 @@ func TestAPIKeyRequired(t *testing.T) {
 	h.ServeHTTP(w2, req2)
 	if w2.Code != http.StatusOK {
 		t.Errorf("with correct key: status = %d, want 200", w2.Code)
+	}
+}
+
+func TestAuthenticatedRSSDownloadLinks(t *testing.T) {
+	const apiKey = "key +&/?#%"
+	h := makeTestHandler()
+	h.apiKey = apiKey
+
+	cases := []struct {
+		name string
+		path string
+	}{
+		{name: "movie", path: "/api?t=movie&imdbid=tt0133093"},
+		{name: "episode", path: "/api?t=tvsearch&tvdbid=81189"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("X-Api-Key", apiKey)
+			h.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("RSS status = %d, want 200", w.Code)
+			}
+			var rss RSS
+			if err := xml.Unmarshal(w.Body.Bytes(), &rss); err != nil {
+				t.Fatalf("unmarshal RSS: %v", err)
+			}
+			if len(rss.Channel.Items) == 0 {
+				t.Fatal("expected an RSS item")
+			}
+			item := rss.Channel.Items[0]
+			if item.Link != item.Enclosure.URL {
+				t.Fatalf("Link %q differs from Enclosure.URL %q", item.Link, item.Enclosure.URL)
+			}
+			downloadURL, err := url.Parse(item.Link)
+			if err != nil {
+				t.Fatalf("parse download URL: %v", err)
+			}
+			query := downloadURL.Query()
+			if got := query.Get("apikey"); got != apiKey {
+				t.Fatalf("decoded apikey = %q, want %q", got, apiKey)
+			}
+			if got := len(query["apikey"]); got != 1 {
+				t.Fatalf("apikey count = %d, want 1", got)
+			}
+
+			download := httptest.NewRecorder()
+			h.ServeHTTP(download, httptest.NewRequest(http.MethodGet, item.Link, nil))
+			if download.Code != http.StatusOK {
+				t.Fatalf("authenticated download status = %d, want 200", download.Code)
+			}
+			if _, err := bencode.Decode(download.Body.Bytes()); err != nil {
+				t.Fatalf("decode torrent response: %v", err)
+			}
+
+			query.Del("apikey")
+			unauthenticated := httptest.NewRecorder()
+			h.ServeHTTP(unauthenticated, httptest.NewRequest(http.MethodGet, downloadURL.Path+"?"+query.Encode(), nil))
+			if unauthenticated.Code != http.StatusUnauthorized {
+				t.Fatalf("download without credentials status = %d, want 401", unauthenticated.Code)
+			}
+		})
+	}
+}
+
+func TestRSSDownloadLinksWithoutAPIKeyRemainUnchanged(t *testing.T) {
+	h := makeTestHandler()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api?t=movie&imdbid=tt0133093", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("RSS status = %d, want 200", w.Code)
+	}
+	var rss RSS
+	if err := xml.Unmarshal(w.Body.Bytes(), &rss); err != nil {
+		t.Fatalf("unmarshal RSS: %v", err)
+	}
+	if len(rss.Channel.Items) != 1 {
+		t.Fatalf("RSS items = %d, want 1", len(rss.Channel.Items))
+	}
+	item := rss.Channel.Items[0]
+	want := "http://localhost:7878/api?t=get&id=1&type=movie"
+	if item.Link != want || item.Enclosure.URL != want {
+		t.Fatalf("download links = (%q, %q), want %q", item.Link, item.Enclosure.URL, want)
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/vodarr/vodarr/internal/index"
 )
 
-
 // URLBuilder constructs stream URLs and estimates movie file sizes.
 // *xtream.Client satisfies this interface.
 type URLBuilder interface {
@@ -128,7 +127,7 @@ func (h *Handler) handleMovieSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.probeItemSizes(r.Context(), results, 0, 0)
-	rssItems := buildMovieRSSItems(h.serverURL, results)
+	rssItems := buildMovieRSSItems(h.serverURL, results, h.apiKey)
 	offset, limit := parsePaging(q)
 	total := len(rssItems)
 	end := offset + limit
@@ -179,7 +178,7 @@ func (h *Handler) handleTVSearch(w http.ResponseWriter, r *http.Request) {
 
 	h.probeItemSizes(r.Context(), results, seasonFilter, epFilter)
 	// 1C: Expand series items into per-episode RSS items with season/episode attrs
-	rssItems := buildEpisodeRSSItems(h.serverURL, results, seasonFilter, epFilter)
+	rssItems := buildEpisodeRSSItems(h.serverURL, results, seasonFilter, epFilter, h.apiKey)
 	offset, limit := parsePaging(q)
 	total := len(rssItems)
 	end := offset + limit
@@ -215,9 +214,9 @@ func (h *Handler) handleTextSearch(w http.ResponseWriter, r *http.Request) {
 	// Build RSS items: movies one-per-item, series per-episode
 	var rssItems []Item
 	if mediaType == index.TypeSeries {
-		rssItems = buildEpisodeRSSItems(h.serverURL, results, 0, 0)
+		rssItems = buildEpisodeRSSItems(h.serverURL, results, 0, 0, h.apiKey)
 	} else if mediaType == index.TypeMovie {
-		rssItems = buildMovieRSSItems(h.serverURL, results)
+		rssItems = buildMovieRSSItems(h.serverURL, results, h.apiKey)
 	} else {
 		// Mixed: separate movies from series
 		var movies, seriesItems []*index.Item
@@ -228,8 +227,8 @@ func (h *Handler) handleTextSearch(w http.ResponseWriter, r *http.Request) {
 				seriesItems = append(seriesItems, item)
 			}
 		}
-		rssItems = append(buildMovieRSSItems(h.serverURL, movies),
-			buildEpisodeRSSItems(h.serverURL, seriesItems, 0, 0)...)
+		rssItems = append(buildMovieRSSItems(h.serverURL, movies, h.apiKey),
+			buildEpisodeRSSItems(h.serverURL, seriesItems, 0, 0, h.apiKey)...)
 	}
 
 	offset, limit := parsePaging(q)
