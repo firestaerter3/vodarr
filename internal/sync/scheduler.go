@@ -15,6 +15,7 @@ import (
 
 	"github.com/vodarr/vodarr/internal/config"
 	"github.com/vodarr/vodarr/internal/index"
+	"github.com/vodarr/vodarr/internal/language"
 	"github.com/vodarr/vodarr/internal/strm"
 	"github.com/vodarr/vodarr/internal/tmdb"
 	"github.com/vodarr/vodarr/internal/tvdb"
@@ -71,6 +72,7 @@ func extractTrailingYear(name string) string {
 // Returns "" if no trailing year pattern is present.
 func extractNameYear(name string, patterns []*regexp.Regexp) string {
 	title := iptvPrefixRe.ReplaceAllString(name, "")
+	title = language.StripSuffix(title)
 	title = hevcRe.ReplaceAllString(title, "")
 	title = fourKRe.ReplaceAllString(title, "")
 	title = dolbyRe.ReplaceAllString(title, "")
@@ -87,6 +89,7 @@ func extractNameYear(name string, patterns []*regexp.Regexp) string {
 // that end-anchored year patterns still match when a marker follows the year.
 func cleanTitleForSearch(name string, patterns []*regexp.Regexp) string {
 	title := iptvPrefixRe.ReplaceAllString(name, "")
+	title = language.StripSuffix(title)
 	// Strip quality/language markers before year patterns so anchors work
 	// correctly when markers appear after the year (e.g. "Movie - 2021 HEVC").
 	title = hevcRe.ReplaceAllString(title, "")

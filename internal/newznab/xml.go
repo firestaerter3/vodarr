@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/vodarr/vodarr/internal/index"
+	"github.com/vodarr/vodarr/internal/language"
 )
 
 // iptvPrefixRe matches IPTV provider prefixes like "┃NL┃", "| NL | HD |", etc.
@@ -58,15 +59,17 @@ var iptvLangMap = map[string]string{
 	"CN": "zh", // Chinese
 }
 
-// detectIPTVLanguage returns the ISO 639-1 language code for a stream name
-// that contains a recognised IPTV category prefix (e.g. "┃NL┃ Series Name").
-// Returns "" if no known code is detected.
+// detectIPTVLanguage returns the ISO 639-1 language code for a recognised IPTV
+// category prefix or trailing Dispatcharr suffix (e.g. "┃NL┃ Series Name" or
+// "Series Name [NL]"). Prefixes take priority. Returns "" if none is detected.
 func detectIPTVLanguage(name string) string {
 	m := iptvLangRe.FindStringSubmatch(name)
-	if len(m) < 2 {
-		return ""
+	if len(m) >= 2 {
+		if lang := iptvLangMap[strings.ToUpper(m[1])]; lang != "" {
+			return lang
+		}
 	}
-	return iptvLangMap[strings.ToUpper(m[1])]
+	return language.DetectSuffix(name)
 }
 
 // langTitleTokens maps ISO 639-1 language codes to the uppercase title tokens
@@ -135,6 +138,7 @@ func stripIPTVPrefix(s string) string {
 // Radarr/Sonarr parse them for quality profile matching.
 func sanitizeNameForTitle(name string) string {
 	s := strings.TrimSpace(iptvPrefixRe.ReplaceAllString(name, ""))
+	s = language.StripSuffix(s)
 	s = yearDashRe.ReplaceAllString(s, "")
 	s = yearBracketRe.ReplaceAllString(s, "")
 	s = yearParenRe.ReplaceAllString(s, "")
